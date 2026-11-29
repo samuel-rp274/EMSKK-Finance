@@ -88,6 +88,13 @@
       <div class="form-group">
         <label>Pilih Periode Minggu</label>
         <select id="weekSelect"></select>
+        <div class="week-extend">
+          <span id="weekRangeInfo"></span>
+          <button type="button" id="loadOlderBtn" onclick="loadOlderWeeks()" disabled>
+            <i data-lucide="history" style="width:14px; height:14px"></i>
+            <span id="loadOlderLabel">Muat minggu lebih lama</span>
+          </button>
+        </div>
       </div>
 
       <div class="table-responsive">
