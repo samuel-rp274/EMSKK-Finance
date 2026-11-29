@@ -18,6 +18,35 @@ select:focus, input[type="password"]:focus {
   border-color: rgba(var(--red-rgb), 0.4);
 }
 
+.week-extend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 10px;
+}
+#weekRangeInfo {
+  font-size: 12px;
+  color: var(--muted);
+}
+#weekRangeInfo.error {
+  color: var(--accent-red-light);
+}
+#loadOlderBtn {
+  width: auto;
+  padding: 8px 14px;
+  font-size: 12px;
+  border-radius: 10px;
+  background: rgba(var(--white-rgb), 0.06);
+  border: 1px solid rgba(var(--white-rgb), 0.1);
+  color: var(--text-alt);
+}
+#loadOlderBtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 #topGaji {
   display: flex;
   flex-direction: column;
