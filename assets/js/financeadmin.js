@@ -10,6 +10,14 @@ let financeStaffList = [];
 const CACHE_KEY_SALARY = "salary_cache_v1";
 const FINANCE_STAFF_COLORS = ["amber", "purple", "emerald", "sky", "rose", "blue", "red", "slate"];
 
+const DEFAULT_WEEKS = 4;
+const WEEKS_STEP = 4;
+const MAX_WEEKS = 52;
+let weeksLoaded = DEFAULT_WEEKS;
+let loadingOlder = false;
+let dataReady = false;
+let weekRangeNote = { text: "", error: false };
+
 function getStatusColorClass(status){
   if(status === "UNPAID") return "status-unpaid";
   const staff = financeStaffList.find(s => s.name === status);
@@ -30,7 +38,6 @@ async function loadFinanceStaff(){
     financeStaffList = [];
   }
 }
-
 
 async function checkLogin(){
   const pw = document.getElementById("adminPassword").value.trim();
@@ -71,7 +78,7 @@ async function loadData(){
     }
   }
   try {
-    const data = await callApi("getTotalSalary", { weeks: 4 });
+    const data = await callApi("getTotalSalary", { weeks: DEFAULT_WEEKS });
     allSalaryData = data || [];
     localStorage.setItem(CACHE_KEY_SALARY, JSON.stringify({ data: allSalaryData, time: Date.now() }));
   } catch(e){
@@ -84,10 +91,15 @@ async function loadData(){
 }
 
 async function refreshFromServer(){
+  if(loadingOlder) return;
+  const requestedWeeks = weeksLoaded;
   try{
-    const data = await callApi("getTotalSalary", { weeks: 4 });
+    const data = await callApi("getTotalSalary", { weeks: requestedWeeks });
+    if(loadingOlder || requestedWeeks !== weeksLoaded) return;
     allSalaryData = data || [];
-    localStorage.setItem(CACHE_KEY_SALARY, JSON.stringify({ data: allSalaryData, time: Date.now() }));
+    if(requestedWeeks === DEFAULT_WEEKS){
+      localStorage.setItem(CACHE_KEY_SALARY, JSON.stringify({ data: allSalaryData, time: Date.now() }));
+    }
     requestAnimationFrame(() => { 
       populateWeeks(); 
       renderTable(); 
@@ -97,8 +109,70 @@ async function refreshFromServer(){
   }
 }
 
+function countDistinctWeeks(rows){
+  if(!Array.isArray(rows)) return 0;
+  return new Set(rows.filter(i => i && i.week).map(i => i.week)).size;
+}
+
+function updateWeekRangeUI(){
+  const info = document.getElementById("weekRangeInfo");
+  const btn = document.getElementById("loadOlderBtn");
+  const label = document.getElementById("loadOlderLabel");
+  if(!info || !btn || !label) return;
+
+  let text = `Menampilkan ${weeksLoaded} minggu terakhir`;
+  if(weekRangeNote.text) text += ` · ${weekRangeNote.text}`;
+  info.textContent = text;
+  info.classList.toggle("error", !!weekRangeNote.error);
+
+  const atMax = weeksLoaded >= MAX_WEEKS;
+  btn.disabled = !dataReady || loadingOlder || atMax;
+  if(loadingOlder){
+    label.textContent = "Memuat...";
+  } else if(atMax){
+    label.textContent = `Batas ${MAX_WEEKS} minggu tercapai`;
+  } else {
+    label.textContent = `Muat ${Math.min(WEEKS_STEP, MAX_WEEKS - weeksLoaded)} minggu lebih lama`;
+  }
+}
+
+async function loadOlderWeeks(){
+  if(!dataReady || loadingOlder || weeksLoaded >= MAX_WEEKS) return;
+
+  const targetWeeks = Math.min(weeksLoaded + WEEKS_STEP, MAX_WEEKS);
+  const weeksBefore = countDistinctWeeks(allSalaryData);
+
+  loadingOlder = true;
+  weekRangeNote = { text: "", error: false };
+  updateWeekRangeUI();
+
+  let ok = false;
+  try {
+    const data = await callApi("getTotalSalary", { weeks: targetWeeks });
+    if(!Array.isArray(data)) throw new Error((data && data.message) || "Respons server tidak valid");
+
+    allSalaryData = data;
+    weeksLoaded = targetWeeks;
+    const added = countDistinctWeeks(data) - weeksBefore;
+    weekRangeNote = {
+      text: added > 0 ? `+${added} minggu baru` : "tidak ada data baru di rentang ini",
+      error: false
+    };
+    ok = true;
+  } catch(e){
+    console.error("Gagal memuat minggu lebih lama:", e);
+    weekRangeNote = { text: "gagal memuat, coba lagi", error: true };
+  }
+
+  loadingOlder = false;
+  if(ok) populateWeeks();
+  else updateWeekRangeUI();
+}
+
 function populateWeeks(){
   if (!Array.isArray(allSalaryData)) allSalaryData = [];
+  dataReady = true;
+  updateWeekRangeUI();
 
   if(!weekSelectTS){
     weekSelectTS = new TomSelect("#weekSelect", {
@@ -240,8 +314,12 @@ async function markPaid(userId, week, status, element){
       }
       parsed.time = Date.now();
       localStorage.setItem(CACHE_KEY_SALARY, JSON.stringify(parsed));
-      allSalaryData = parsed.data;
     }
+    allSalaryData = allSalaryData.map(i =>
+      (String(i.user_id) === String(userId) && i.week === week)
+        ? { ...i, paid: status }
+        : i
+    );
     if(element){
       element.className = `status-select ${getStatusColorClass(status)}`;
       element.dataset.prevValue = status;
