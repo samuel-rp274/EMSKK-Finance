@@ -51,3 +51,24 @@ async function callApi(action, payload = {}) {
 
   return result;
 }
+
+(function () {
+  let gateBusy = false;
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return;
+    if (e.isComposing || e.repeat) return;
+    if (!e.target || e.target.id !== "adminPassword") return;
+    if (typeof checkLogin !== "function") return;
+
+    e.preventDefault();
+    if (gateBusy) return;
+    if (!e.target.value.trim()) return;
+
+    gateBusy = true;
+    Promise.resolve()
+      .then(function () { return checkLogin(); })
+      .catch(function (err) { console.error(err); })
+      .then(function () { gateBusy = false; });
+  });
+})();
