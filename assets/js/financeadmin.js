@@ -216,6 +216,9 @@ function populateWeeks(){
 async function renderTable(){
   const week = weekSelectTS ? weekSelectTS.getValue() : "";
   if(!week) return;
+  if(week !== rewardWeek) loadDutyReward(week);
+  if(week !== surgeonWeek) loadSurgeonReward(week);
+  updateTableOrder();
 
   const filtered = allSalaryData.filter(x => x.week === week);
   const totalDuty = filtered.reduce((a,b)=>a + (Number(b.duty) || 0), 0);
@@ -225,11 +228,7 @@ async function renderTable(){
   document.getElementById("totalInvoice").innerText = "$KK " + totalInvoice.toLocaleString("id-ID");
 
   const totalWeek = totalDuty + totalInvoice;
-  const paidAmount = filtered.filter(x => x.paid && x.paid !== "UNPAID").reduce((a,b)=>a + (Number(b.duty) || 0) + (Number(b.invoice) || 0), 0);
-  const sisaWeek = totalWeek - paidAmount;
-
   document.getElementById("totalWeek").innerText = "$KK " + totalWeek.toLocaleString("id-ID");
-  document.getElementById("sisaWeek").innerText = "$KK " + sisaWeek.toLocaleString("id-ID");
 
   const top3 = [...filtered].sort((a,b)=>(Number(b.duty) + Number(b.invoice)) - (Number(a.duty) + Number(a.invoice))).slice(0,3);
   window._top3Cache = top3;
@@ -531,4 +530,322 @@ async function submitDeactivateFinanceStaff(id, buttonEl){
     alert("Koneksi bermasalah, coba lagi.");
     if(buttonEl) buttonEl.disabled = false;
   }
+}
+
+const REWARD_CACHE_PREFIX = "emskk_reward_v1_";
+
+function readRewardCache(key){
+  try { return JSON.parse(localStorage.getItem(REWARD_CACHE_PREFIX + key)); }
+  catch(e){ return null; }
+}
+
+function writeRewardCache(key, value){
+  try { localStorage.setItem(REWARD_CACHE_PREFIX + key, JSON.stringify(value)); }
+  catch(e){ console.warn("Cache reward tidak tersimpan:", e); }
+}
+
+let rewardWeek = null;
+let rewardData = null;
+
+async function loadDutyReward(week){
+  rewardWeek = week;
+  const tbody = document.getElementById("dutyRewardBody");
+  const note = document.getElementById("dutyRewardNote");
+
+  if(rewardData?.week !== week){
+    const cached = readRewardCache("duty_" + week);
+    if(cached){
+      rewardData = { ...cached, stale: true };
+      renderDutyReward();
+    } else {
+      tbody.innerHTML = `<tr><td colspan="6" class="empty">Memuat...</td></tr>`;
+      note.textContent = "";
+    }
+  }
+
+  try {
+    const res = await callApi("getTopDutyRewards", { week });
+    if(week !== rewardWeek) return;
+    if(!res.success) throw new Error(res.message);
+    writeRewardCache("duty_" + week, res);
+    rewardData = res;
+    renderDutyReward();
+  } catch(e){
+    if(week !== rewardWeek) return;
+    console.error("Gagal memuat reward:", e);
+    if(rewardData?.week === week){
+      rewardData.stale = true;
+      renderDutyReward();
+      note.textContent = "Gagal memperbarui, ini data tersimpan. Refresh halaman untuk menandai.";
+    } else {
+      tbody.innerHTML = `<tr><td colspan="6" class="empty">Gagal memuat reward, pilih ulang minggu atau refresh</td></tr>`;
+    }
+    rewardWeek = null;
+  }
+}
+
+function renderDutyReward(){
+  const { rows, locked, ended, pending, stale } = rewardData;
+  const canMark = rewardData.canMark && !stale;
+  const note = document.getElementById("dutyRewardNote");
+  const tbody = document.getElementById("dutyRewardBody");
+
+  if(stale) note.textContent = "Memperbarui data...";
+  else if(locked) note.textContent = "Pemenang sudah dikunci.";
+  else if(!ended) note.textContent = "Minggu masih berjalan, pemenang sementara.";
+  else if(pending > 0) note.textContent = `Masih ada ${pending} duty PENDING / belum selesai, reward belum bisa ditandai.`;
+  else note.textContent = "Siap diserahkan. Pemenang dikunci saat item pertama ditandai.";
+
+  updateTableOrder();
+
+  if(!rows.length){
+    tbody.innerHTML = `<tr><td colspan="6" class="empty">Belum ada duty VALID di minggu ini</td></tr>`;
+    return;
+  }
+
+  const money = n => "$KK " + Number(n).toLocaleString("id-ID");
+
+  tbody.innerHTML = rows.map(r => {
+    const items = ["p3k", "uang", "voucher"].filter(k => r[k]);
+    const given = items.filter(k => r[`${k}_by`]).length;
+    const state = given === 0 ? "Belum" : given === items.length ? "Lengkap" : "Sebagian";
+    const minutes = Math.floor(Number(r.duration_seconds) / 60);
+
+    const cell = (item, label) => {
+      if(!r[item]) return `<td>-</td>`;
+      const current = r[`${item}_by`] || "";
+      const names = financeStaffList.map(s => s.name);
+      if(current && !names.includes(current)) names.push(current);
+      const options = [`<option value="">Belum</option>`].concat(names.map(n =>
+        `<option value="${escapeHtml(n)}" ${n === current ? "selected" : ""}>${escapeHtml(n.charAt(0) + n.slice(1).toLowerCase())}</option>`
+      )).join("");
+      return `<td>
+        <div class="reward-item">${label}</div>
+        <select class="status-select ${getStatusColorClass(current || "UNPAID")}" ${canMark ? "" : "disabled"}
+          data-rank="${Number(r.rank)}" data-item="${item}" data-prev="${escapeHtml(current)}"
+          onchange="markReward(this)">${options}</select>
+      </td>`;
+    };
+
+    return `
+      <tr class="${state === "Lengkap" ? "" : "row-unpaid"}">
+        <td>${["🥇","🥈","🥉"][r.rank - 1]}</td>
+        <td style="font-weight:600; color:#ffffff;">${escapeHtml(r.nama)}
+          <div class="reward-state reward-${state.toLowerCase()}">${state}</div></td>
+        <td>${Math.floor(minutes / 60)}h ${minutes % 60}m</td>
+        ${cell("p3k", `${Number(r.p3k)} pcs`)}
+        ${cell("uang", money(r.uang))}
+        ${cell("voucher", "1 voucher")}
+      </tr>`;
+  }).join("");
+}
+
+async function markReward(el){
+  const week = rewardWeek;
+  const rank = Number(el.dataset.rank);
+  const winner = rewardData.rows.find(r => r.rank === rank);
+  const selects = document.querySelectorAll("#dutyRewardBody select");
+  selects.forEach(s => s.disabled = true);
+
+  try {
+    const res = await callApi("markTopDutyReward", {
+      week, rank, item: el.dataset.item, staff: el.value, user_id: winner.user_id
+    });
+    if(!res.success) alert(res.message || "Gagal menyimpan reward");
+  } catch(e){
+    alert("Koneksi bermasalah. Gagal menyimpan reward.");
+  }
+
+  if(week === rewardWeek) loadDutyReward(week);
+}
+
+let surgeonWeek = null;
+let surgeonData = null;
+let surgeonSelects = [];
+
+function destroySurgeonSelects(){
+  surgeonSelects.forEach(ts => ts.destroy());
+  surgeonSelects = [];
+}
+
+async function loadSurgeonReward(week){
+  surgeonWeek = week;
+  const tbody = document.getElementById("surgeonRewardBody");
+  const note = document.getElementById("surgeonRewardNote");
+
+  if(surgeonData?.week !== week){
+    const cached = readRewardCache("surgeon_" + week);
+    if(cached){
+      surgeonData = { ...cached, members: readRewardCache("members") || [], stale: true };
+      renderSurgeonReward();
+    } else {
+      destroySurgeonSelects();
+      tbody.innerHTML = `<tr><td colspan="4" class="empty">Memuat...</td></tr>`;
+      note.textContent = "";
+    }
+  }
+
+  try {
+    const res = await callApi("getTopSurgeonRewards", { week });
+    if(week !== surgeonWeek) return;
+    if(!res.success) throw new Error(res.message);
+    const { members, ...rest } = res;
+    writeRewardCache("surgeon_" + week, rest);
+    writeRewardCache("members", members);
+    surgeonData = res;
+    renderSurgeonReward();
+  } catch(e){
+    if(week !== surgeonWeek) return;
+    console.error("Gagal memuat reward surgeon:", e);
+    if(surgeonData?.week === week){
+      surgeonData.stale = true;
+      renderSurgeonReward();
+      note.textContent = "Gagal memperbarui, ini data tersimpan. Refresh halaman untuk menandai.";
+    } else {
+      destroySurgeonSelects();
+      tbody.innerHTML = `<tr><td colspan="4" class="empty">Gagal memuat reward, pilih ulang minggu atau refresh</td></tr>`;
+    }
+    surgeonWeek = null;
+  }
+}
+
+function renderSurgeonReward(){
+  const { rows, members, ended, stale } = surgeonData;
+  const tbody = document.getElementById("surgeonRewardBody");
+
+  document.getElementById("surgeonRewardNote").textContent = stale ? "Memperbarui data..." : ended
+    ? "Pilih pemenang sesuai rekap di Discord. Nama terkunci setelah hadiah ditandai."
+    : "Minggu masih berjalan, pemenang belum bisa dipilih.";
+
+  destroySurgeonSelects();
+  updateTableOrder();
+
+  tbody.innerHTML = rows.map(r => {
+    const names = financeStaffList.map(s => s.name);
+    if(r.uang_by && !names.includes(r.uang_by)) names.push(r.uang_by);
+    const statusOptions = [`<option value="">Belum</option>`].concat(names.map(n =>
+      `<option value="${escapeHtml(n)}" ${n === r.uang_by ? "selected" : ""}>${escapeHtml(n.charAt(0) + n.slice(1).toLowerCase())}</option>`
+    )).join("");
+
+    const list = members.map(m => ({ id: String(m.id), nama: m.nama }));
+    if(r.user_id && !list.some(m => m.id === r.user_id)) list.push({ id: r.user_id, nama: r.nama });
+    const memberOptions = [`<option value="">Pilih member</option>`].concat(list.map(m =>
+      `<option value="${escapeHtml(m.id)}" ${m.id === r.user_id ? "selected" : ""}>${escapeHtml(m.nama)}</option>`
+    )).join("");
+
+    return `
+      <tr class="${r.uang_by ? "" : "row-unpaid"}">
+        <td>${["🥇","🥈","🥉"][r.rank - 1]}</td>
+        <td class="surgeon-name">
+          <select class="surgeon-member" data-rank="${Number(r.rank)}" ${!ended || stale || r.uang_by ? "disabled" : ""}>${memberOptions}</select>
+        </td>
+        <td>$KK ${Number(r.uang).toLocaleString("id-ID")}</td>
+        <td>
+          <select class="status-select ${getStatusColorClass(r.uang_by || "UNPAID")}" ${ended && !stale && r.user_id ? "" : "disabled"}
+            data-rank="${Number(r.rank)}" onchange="markSurgeonReward(this)">${statusOptions}</select>
+        </td>
+      </tr>`;
+  }).join("");
+
+  tbody.querySelectorAll(".surgeon-member").forEach(el => {
+    surgeonSelects.push(new TomSelect(el, {
+      create: false,
+      maxOptions: null,
+      allowEmptyOption: true,
+      dropdownParent: "body",
+      onChange: value => setSurgeonWinner(Number(el.dataset.rank), value)
+    }));
+  });
+}
+
+function lockSurgeonTable(){
+  surgeonSelects.forEach(ts => ts.disable());
+  document.querySelectorAll("#surgeonRewardBody select").forEach(s => s.disabled = true);
+}
+
+async function saveSurgeon(action, payload){
+  const week = surgeonWeek;
+  lockSurgeonTable();
+
+  try {
+    const res = await callApi(action, { week, ...payload });
+    if(!res.success) alert(res.message || "Gagal menyimpan");
+  } catch(e){
+    alert("Koneksi bermasalah. Gagal menyimpan.");
+  }
+
+  if(week === surgeonWeek) loadSurgeonReward(week);
+}
+
+function setSurgeonWinner(rank, userId){
+  saveSurgeon("setTopSurgeonWinner", { rank, user_id: userId });
+}
+
+function markSurgeonReward(el){
+  const rank = Number(el.dataset.rank);
+  const winner = surgeonData.rows.find(r => r.rank === rank);
+  saveSurgeon("markTopSurgeonReward", { rank, staff: el.value, user_id: winner.user_id });
+}
+
+function updateTableOrder(){
+  updateSummaryCards();
+  const week = weekSelectTS ? weekSelectTS.getValue() : "";
+  const duty = rewardData && rewardData.week === week ? rewardData : null;
+  const surgeon = surgeonData && surgeonData.week === week ? surgeonData : null;
+  const ended = !!(duty || surgeon)?.ended;
+
+  const dutyDone = !!duty && duty.rows.every(r => ["p3k", "uang", "voucher"].every(k => !r[k] || r[`${k}_by`]));
+  const surgeonDone = !!surgeon && surgeon.rows.every(r => r.uang_by);
+
+  const setOrder = (id, value) => { document.getElementById(id).style.order = value; };
+
+  setOrder("salarySection", 3);
+  setOrder("dutyRewardSection", ended && duty && !dutyDone ? 1 : 4);
+  setOrder("surgeonRewardSection", ended && surgeon && !surgeonDone ? 2 : 5);
+}
+
+function updateSummaryCards(){
+  const week = weekSelectTS ? weekSelectTS.getValue() : "";
+  const duty = rewardData && rewardData.week === week ? rewardData : null;
+  const surgeon = surgeonData && surgeonData.week === week ? surgeonData : null;
+  const show = (id, value) => {
+    document.getElementById(id).innerText = value === null ? "..." : "$KK " + value.toLocaleString("id-ID");
+  };
+
+  let salary = 0, salaryPaid = 0;
+  allSalaryData.filter(x => x.week === week).forEach(x => {
+    const total = (Number(x.duty) || 0) + (Number(x.invoice) || 0);
+    salary += total;
+    if(x.paid && x.paid !== "UNPAID") salaryPaid += total;
+  });
+
+  let dutyTotal = null, dutyPaid = 0;
+  if(duty){
+    dutyTotal = 0;
+    duty.rows.forEach(r => {
+      const uang = Number(r.uang) || 0;
+      const p3k = (Number(r.p3k) || 0) * (Number(r.p3k_price) || 0);
+      dutyTotal += uang + p3k;
+      if(r.uang_by) dutyPaid += uang;
+      if(r.p3k_by) dutyPaid += p3k;
+    });
+  }
+
+  let surgeonTotal = null, surgeonPaid = 0;
+  if(surgeon){
+    surgeonTotal = 0;
+    surgeon.rows.forEach(r => {
+      const uang = Number(r.uang) || 0;
+      surgeonTotal += uang;
+      if(r.uang_by) surgeonPaid += uang;
+    });
+  }
+
+  const reward = duty && surgeon ? dutyTotal + surgeonTotal : null;
+
+  show("rewardDutyTotal", dutyTotal);
+  show("rewardSurgeonTotal", surgeonTotal);
+  show("totalReward", reward);
+  show("totalAll", reward === null ? null : salary + reward);
+  show("sisaWeek", reward === null ? null : salary + reward - salaryPaid - dutyPaid - surgeonPaid);
 }
