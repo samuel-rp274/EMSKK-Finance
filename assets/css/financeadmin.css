@@ -257,7 +257,6 @@ select.status-select.status-color-slate {
 select.status-select:disabled { opacity: 0.5; cursor: default; }
 .surgeon-name { min-width: 220px; }
 
-/* Kartu ringkasan gabungan */
 .stats.stats-finance { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .summary-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; row-gap: 16px; }
 .sum-head, .sum-row, .sum-big { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
@@ -271,3 +270,5 @@ select.status-select:disabled { opacity: 0.5; cursor: default; }
   .stats.stats-finance { grid-template-columns: 1fr; }
   .summary-grid { grid-template-columns: 1fr; }
 }
+.sum-copy { position: relative; cursor: pointer; }
+.sum-copy.copied::after { content: "Tersalin"; position: absolute; right: 0; bottom: 100%; font-size: 11px; font-weight: 600; color: var(--muted); }
