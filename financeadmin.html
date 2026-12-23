@@ -51,28 +51,24 @@
     <div class="card hidden" id="adminPanel">
       <h1> EMSKK Total Salary Dashboard</h1>
 
-      <div class="stats">
-        <div class="stat">
-          <div class="stat-title"><i data-lucide="pie-chart" style="width:14px; height:14px; color:var(--accent-blue)"></i> Sumber Gaji Minggu Ini</div>
-          <div class="stat-value">
-            <div class="sub-stat-item">
-              <span>Invoice</span> <span id="totalInvoice" style="color:var(--primary)">0</span>
+      <div class="stats stats-finance">
+        <div class="stat summary-card">
+          <div class="stat-title"><i data-lucide="wallet" style="width:14px; height:14px; color:var(--accent-amber)"></i> Ringkasan Minggu Ini</div>
+          <div class="summary-grid">
+            <div>
+              <div class="sum-head"><span>Gaji</span><span id="totalWeek">0</span></div>
+              <div class="sum-row"><span>Invoice</span><span id="totalInvoice">...</span></div>
+              <div class="sum-row"><span>Duty</span><span id="totalDuty">...</span></div>
             </div>
-            <div class="sub-stat-item">
-              <span>Duty</span> <span id="totalDuty" style="color:var(--primary)">0</span>
+            <div>
+              <div class="sum-head"><span>Reward</span><span id="totalReward">...</span></div>
+              <div class="sum-row"><span>Top Duty</span><span id="rewardDutyTotal">...</span></div>
+              <div class="sum-row"><span>Top Surgeon</span><span id="rewardSurgeonTotal">...</span></div>
             </div>
           </div>
-        </div>
-
-        <div class="stat">
-          <div class="stat-title"><i data-lucide="wallet" style="width:14px; height:14px; color:var(--accent-amber)"></i> Total Gaji Minggu Ini</div>
-          <div class="stat-value">
-            <div class="sub-stat-item">
-              <span>Total</span> <span id="totalWeek" style="color:var(--accent-emerald)">0</span>
-            </div>
-            <div class="sub-stat-item">
-              <span>Sisa</span> <span id="sisaWeek" style="color:var(--accent-amber)">0</span>
-            </div>
+          <div class="summary-grid summary-total">
+            <div class="sum-big"><span>Total</span><span id="totalAll">...</span></div>
+            <div class="sum-big sum-sisa"><span>Sisa</span><span id="sisaWeek">...</span></div>
           </div>
         </div>
 
@@ -97,7 +93,8 @@
         </div>
       </div>
 
-      <div class="table-responsive">
+      <div class="table-stack">
+      <div class="table-responsive" id="salarySection">
         <table>
           <thead>
             <tr>
@@ -114,6 +111,37 @@
             </tr>
           </tbody>
         </table>
+      </div>
+
+      <div class="reward-section" id="dutyRewardSection">
+        <h2 class="reward-title"><i data-lucide="gift" style="width:18px; height:18px"></i> Reward Top Duty</h2>
+        <div class="reward-note" id="dutyRewardNote"></div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr><th>Peringkat</th><th>Nama</th><th>Durasi Duty</th><th>P3K</th><th>Uang</th><th>Voucher Cuti</th></tr>
+            </thead>
+            <tbody id="dutyRewardBody">
+              <tr><td colspan="6" class="empty">Pilih minggu dulu</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="reward-section" id="surgeonRewardSection">
+        <h2 class="reward-title"><i data-lucide="stethoscope" style="width:18px; height:18px"></i> Reward Top Surgeon</h2>
+        <div class="reward-note" id="surgeonRewardNote"></div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr><th>Peringkat</th><th>Nama</th><th>Hadiah</th><th>Status</th></tr>
+            </thead>
+            <tbody id="surgeonRewardBody">
+              <tr><td colspan="4" class="empty">Pilih minggu dulu</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
       </div>
     </div>
   </div>
