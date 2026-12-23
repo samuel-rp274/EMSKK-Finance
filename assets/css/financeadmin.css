@@ -244,3 +244,30 @@ select.status-select.status-color-slate {
   .modal-close { width: 44px; height: 44px; }
   select, input[type="password"] { font-size: 16px; }
 }
+
+.table-stack { display: flex; flex-direction: column; gap: 28px; }
+.table-stack > * { min-width: 0; }
+.reward-title { display: flex; align-items: center; gap: 8px; font-size: 18px; margin-bottom: 6px; }
+.reward-note { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+.reward-item { font-size: 12px; margin-bottom: 6px; white-space: nowrap; }
+.reward-state { font-size: 11px; font-weight: 700; margin-top: 4px; }
+.reward-belum { color: var(--accent-red-light); }
+.reward-sebagian { color: var(--accent-amber-alt); }
+.reward-lengkap { color: var(--accent-emerald-light); }
+select.status-select:disabled { opacity: 0.5; cursor: default; }
+.surgeon-name { min-width: 220px; }
+
+/* Kartu ringkasan gabungan */
+.stats.stats-finance { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.summary-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; row-gap: 16px; }
+.sum-head, .sum-row, .sum-big { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.sum-head { font-size: 16px; font-weight: 700; color: #ffffff; padding-bottom: 8px; }
+.sum-row { font-size: 13px; font-weight: 500; color: var(--muted); padding: 3px 0 3px 10px; }
+.summary-total { margin-top: 16px; padding-top: 16px; border-top: 1px solid rgba(var(--white-rgb), 0.08); }
+.sum-big { flex-wrap: wrap; font-size: 14px; font-weight: 700; color: var(--muted); }
+.sum-big span:last-child { font-size: 22px; font-weight: 800; color: var(--accent-emerald); }
+.sum-big.sum-sisa span:last-child { color: var(--accent-amber); }
+@media (max-width: 768px) {
+  .stats.stats-finance { grid-template-columns: 1fr; }
+  .summary-grid { grid-template-columns: 1fr; }
+}
