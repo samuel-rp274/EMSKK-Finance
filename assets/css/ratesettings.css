@@ -3,7 +3,7 @@
 }
 
 .tab-switch-4col {
-  grid-template-columns: 1fr 1fr 1fr 1fr;
+  grid-template-columns: repeat(5, 1fr);
 }
 
 .table-responsive {
@@ -212,3 +212,4 @@ tr:hover td {
   .tab-switch-4col { grid-template-columns: 1fr 1fr; }
   .rs-value-input { width: 100px; }
 }
+#panel-reward .table-responsive + .table-responsive { margin-top: 28px; }
