@@ -49,6 +49,7 @@ function loadAllTabs() {
   loadRateJabatan();
   loadPotongan();
   loadPriceList();
+  loadRewardSettings();
   lucide.createIcons();
 }
 
@@ -440,3 +441,145 @@ document.getElementById("deleteModalConfirmBtn").addEventListener("click", async
     btn.textContent = "Ya, Hapus";
   }
 });
+
+
+let rewardRows = [];
+
+async function loadRewardSettings() {
+  const tbody = document.getElementById("rewardBody");
+  tbody.innerHTML = `<tr><td colspan="5" class="empty">Memuat...</td></tr>`;
+  try {
+    const result = await callApi("getRewardSettings");
+    if (!result.success) throw new Error(result.message);
+    rewardRows = result.rows;
+    p3kPrice = Number(result.p3kPrice);
+    renderP3kPrice();
+    renderRewardTable();
+  } catch (e) {
+    document.getElementById("p3kPriceBody").innerHTML = `<tr><td colspan="2" class="empty">Gagal memuat data</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="empty">Gagal memuat data</td></tr>`;
+  }
+}
+
+function renderRewardTable() {
+  const tbody = document.getElementById("rewardBody");
+  if (!rewardRows.length) {
+    tbody.innerHTML = `<tr><td colspan="5" class="empty">Tidak ada data</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rewardRows.map((r, i) => {
+    const isDuty = r.category === "duty";
+    return `
+      <tr data-index="${i}">
+        <td>Top ${isDuty ? "Duty" : "Surgeon"} ${Number(r.rank)}</td>
+        <td class="rw-p3k">${isDuty ? Number(r.p3k).toLocaleString("id-ID") : "-"}</td>
+        <td class="rw-uang">${Number(r.uang).toLocaleString("id-ID")}</td>
+        <td class="rw-voucher">${isDuty ? (r.voucher ? "Ya" : "Tidak") : "-"}</td>
+        <td><div class="rs-actions"><button class="rs-btn rs-btn-edit">Edit</button></div></td>
+      </tr>`;
+  }).join("");
+
+  tbody.querySelectorAll(".rs-btn-edit").forEach(btn => {
+    btn.addEventListener("click", () => startRewardEdit(btn.closest("tr")));
+  });
+}
+
+function startRewardEdit(tr) {
+  const row = rewardRows[Number(tr.dataset.index)];
+  const isDuty = row.category === "duty";
+
+  if (isDuty) {
+    tr.querySelector(".rw-p3k").innerHTML = `<input type="number" class="rs-value-input" value="${Number(row.p3k)}" min="0" step="1">`;
+    tr.querySelector(".rw-voucher").innerHTML = `<input type="checkbox" ${row.voucher ? "checked" : ""}>`;
+  }
+  tr.querySelector(".rw-uang").innerHTML = `<input type="number" class="rs-value-input" value="${Number(row.uang)}" min="0" step="1">`;
+  tr.querySelector(".rs-actions").innerHTML = `
+    <button class="rs-btn rs-btn-save">Simpan</button>
+    <button class="rs-btn rs-btn-cancel">Batal</button>`;
+
+  tr.querySelector(".rs-btn-cancel").addEventListener("click", renderRewardTable);
+
+  const saveBtn = tr.querySelector(".rs-btn-save");
+  saveBtn.addEventListener("click", async () => {
+    const p3kValue = isDuty ? tr.querySelector(".rw-p3k input").value : "0";
+    const uangValue = tr.querySelector(".rw-uang input").value;
+    const voucher = isDuty && tr.querySelector(".rw-voucher input").checked;
+    const p3k = Number(p3kValue);
+    const uang = Number(uangValue);
+
+    if (p3kValue === "" || uangValue === "" || !Number.isInteger(p3k) || p3k < 0 || !Number.isInteger(uang) || uang < 0) {
+      alert("P3K dan uang harus angka bulat, minimal 0");
+      return;
+    }
+
+    saveBtn.disabled = true;
+    saveBtn.textContent = "...";
+
+    try {
+      const result = await callApi("updateRewardSetting", { category: row.category, rank: row.rank, p3k, uang, voucher });
+      if (!result.success) {
+        alert(result.message || "Gagal menyimpan");
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Simpan";
+        return;
+      }
+      Object.assign(row, { p3k, uang, voucher });
+      renderRewardTable();
+    } catch (e) {
+      alert("Gagal mengirim data (network error)");
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Simpan";
+    }
+  });
+}
+
+let p3kPrice = 0;
+
+function renderP3kPrice() {
+  const tbody = document.getElementById("p3kPriceBody");
+  tbody.innerHTML = `
+    <tr>
+      <td class="rw-price">${p3kPrice.toLocaleString("id-ID")}</td>
+      <td><div class="rs-actions"><button class="rs-btn rs-btn-edit">Edit</button></div></td>
+    </tr>`;
+  tbody.querySelector(".rs-btn-edit").addEventListener("click", startP3kPriceEdit);
+}
+
+function startP3kPriceEdit() {
+  const tbody = document.getElementById("p3kPriceBody");
+  tbody.querySelector(".rw-price").innerHTML = `<input type="number" class="rs-value-input" value="${p3kPrice}" min="0" step="1">`;
+  tbody.querySelector(".rs-actions").innerHTML = `
+    <button class="rs-btn rs-btn-save">Simpan</button>
+    <button class="rs-btn rs-btn-cancel">Batal</button>`;
+  tbody.querySelector(".rs-btn-cancel").addEventListener("click", renderP3kPrice);
+
+  const saveBtn = tbody.querySelector(".rs-btn-save");
+  saveBtn.addEventListener("click", async () => {
+    const value = tbody.querySelector("input").value;
+    const price = Number(value);
+    if (value === "" || !Number.isInteger(price) || price < 0) {
+      alert("Harga P3K harus angka bulat, minimal 0");
+      return;
+    }
+
+    saveBtn.disabled = true;
+    saveBtn.textContent = "...";
+
+    try {
+      const result = await callApi("updateP3kPrice", { price });
+      if (!result.success) {
+        alert(result.message || "Gagal menyimpan");
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Simpan";
+        return;
+      }
+      p3kPrice = price;
+      renderP3kPrice();
+    } catch (e) {
+      alert("Gagal mengirim data (network error)");
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Simpan";
+    }
+  });
+}
