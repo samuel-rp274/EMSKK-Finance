@@ -849,3 +849,16 @@ function updateSummaryCards(){
   show("totalAll", reward === null ? null : salary + reward);
   show("sisaWeek", reward === null ? null : salary + reward - salaryPaid - dutyPaid - surgeonPaid);
 }
+
+async function copyTotalAll(el){
+  const value = el.innerText.replace("$KK", "").trim();
+  if(!/\d/.test(value)) return; 
+
+  try {
+    await navigator.clipboard.writeText(value);
+    el.classList.add("copied");
+    setTimeout(() => el.classList.remove("copied"), 1200);
+  } catch(e){
+    alert("Gagal menyalin");
+  }
+}
